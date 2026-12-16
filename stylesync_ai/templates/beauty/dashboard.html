@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block content %}
+<h2>Hello, {{ user.display_name }} 👋</h2>
+<div class="row g-3 mt-1">
+  <div class="col-md-4"><div class="card h-100"><div class="card-body">
+    <h5>Beauty profile</h5>
+    <div class="progress mb-2"><div class="progress-bar" style="width: {{ profile.completeness }}%">{{ profile.completeness }}%</div></div>
+    <a class="btn btn-sm btn-brand" href="{% url 'profile_edit' %}">{% if profile.skin_type %}Update profile{% else %}Create profile{% endif %}</a>
+  </div></div></div>
+  <div class="col-md-4"><div class="card h-100"><div class="card-body">
+    <h5>Recommendations</h5>
+    <p class="mb-2">{{ rec_count }} suggestion{{ rec_count|pluralize }}</p>
+    <a class="btn btn-sm btn-brand" href="{% url 'recommendations' %}">View / generate</a>
+  </div></div></div>
+  <div class="col-md-4"><div class="card h-100"><div class="card-body">
+    <h5>Transformation plan</h5>
+    {% if plan %}<p class="mb-1">{{ plan.get_status_display }}</p>
+      <div class="progress mb-2"><div class="progress-bar bg-success" style="width: {{ plan.progress_percent }}%">{{ plan.progress_percent }}%</div></div>
+      <a class="btn btn-sm btn-brand" href="{% url 'plan_detail' plan.pk %}">Open plan</a>
+    {% else %}<p class="text-muted">No plan yet.</p><a class="btn btn-sm btn-brand" href="{% url 'plan_list' %}">Create plan</a>{% endif %}
+  </div></div></div>
+</div>
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3"><h2 class="mb-0">Reports</h2><a class="btn btn-outline-secondary" href="{% url 'export_consultations' %}">Download consultation summaries (CSV)</a></div>
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3"><div class="card card-body text-center"><div class="fs-3 fw-bold">{{ customers }}</div>Customers</div></div>
+  <div class="col-6 col-md-3"><div class="card card-body text-center"><div class="fs-3 fw-bold">{{ consultations }}</div>Consultations</div></div>
+  <div class="col-6 col-md-3"><div class="card card-body text-center"><div class="fs-3 fw-bold">{{ treatments }}</div>Treatments</div></div>
+  <div class="col-6 col-md-3"><div class="card card-body text-center"><div class="fs-3 fw-bold">{{ CURRENCY }}{{ revenue|intcomma }}</div>Treatment revenue</div></div>
+</div>
+<div class="row g-4">
+  <div class="col-md-6"><h5>Most booked services</h5>
+    <table class="table bg-white"><tr><th>Service</th><th>Times</th><th>Income</th></tr>
+    {% for s in services %}<tr><td>{{ s.name }}</td><td>{{ s.times }}</td><td>{{ CURRENCY }}{{ s.income|default:0|intcomma }}</td></tr>{% endfor %}</table></div>
+  <div class="col-md-6"><h5>Plans by status</h5>
+    <ul class="list-group mb-3">{% for status, n in plans.items %}<li class="list-group-item d-flex justify-content-between">{{ status|capfirst }}<span class="badge bg-secondary">{{ n }}</span></li>{% empty %}<li class="list-group-item text-muted">No plans.</li>{% endfor %}</ul>
+    <h5>Expert review of AI suggestions</h5>
+    <ul class="list-group">{% for status, n in recs.items %}<li class="list-group-item d-flex justify-content-between">{{ status|capfirst }}<span class="badge bg-secondary">{{ n }}</span></li>{% empty %}<li class="list-group-item text-muted">No suggestions.</li>{% endfor %}</ul>
+    {% if avg_satisfaction.n %}<p class="mt-3">Average customer rating: <b>{{ avg_satisfaction.a|floatformat:1 }}/5</b> ({{ avg_satisfaction.n }} ratings)</p>{% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}My plan{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h2 class="mb-0">My transformation plans</h2>
+  <form method="post" action="{% url 'plan_generate' %}">{% csrf_token %}<button class="btn btn-brand">Generate new plan</button></form>
+</div>
+<p class="text-muted">A new plan uses your latest profile, recommendations and expert edits. Older plans are kept as history.</p>
+<div class="list-group">
+{% for plan in plans %}
+  <a class="list-group-item list-group-item-action" href="{% url 'plan_detail' plan.pk %}">
+    <div class="d-flex justify-content-between"><b>{{ plan.title }}</b><span class="badge bg-secondary">{{ plan.get_status_display }}</span></div>
+    <small class="text-muted">{{ plan.created_at|date:"d M Y" }} · {{ CURRENCY }}{{ plan.total_cost }}</small>
+  </a>
+{% empty %}<div class="alert alert-info">No plans yet. Generate your recommendations first, then press <b>Generate new plan</b>.</div>{% endfor %}
+</div>
+{% endblock %}

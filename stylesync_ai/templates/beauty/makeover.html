@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Virtual makeover{% endblock %}
+{% block content %}
+<h2>Virtual makeover</h2>
+<p class="text-muted">An approximate preview of hair shade, lip colour and blush on your photo. Real results depend on your hair and skin, so treat this as inspiration.</p>
+{% if not can_preview %}
+  <div class="alert alert-warning">Upload a front-facing photo and give consent in <a href="{% url 'profile_edit' %}">your profile</a> to use this feature.</div>
+{% else %}
+<div class="row g-4">
+  <div class="col-md-4"><div class="card card-body">
+    <img src="{{ profile.photo.url }}" class="img-fluid rounded mb-3" alt="Your photo">
+    <form method="post">{% csrf_token %}{% include "_form.html" with form=form %}<button class="btn btn-brand w-100">Create preview</button></form>
+  </div></div>
+  <div class="col-md-8"><div class="row g-3">
+    {% for p in previews %}
+      <div class="col-sm-6"><div class="card"><img src="{{ p.image.url }}" class="card-img-top" alt="Preview"><div class="card-body py-2 small d-flex justify-content-between align-items-center">
+        <span>{{ p.label }}</span>
+        <form method="post" action="{% url 'preview_delete' p.pk %}" onsubmit="return confirm('Delete this preview?')">{% csrf_token %}<button class="btn btn-sm btn-outline-danger">Delete</button></form>
+      </div></div></div>
+    {% empty %}<p class="text-muted">Your previews will appear here.</p>{% endfor %}
+  </div></div>
+</div>
+{% endif %}
+{% endblock %}

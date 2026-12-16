@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}{{ profile.user.display_name }}{% endblock %}
+{% block content %}
+<a href="{% url 'customer_list' %}" class="small">← All customers</a>
+<h2>{{ profile.user.display_name }}</h2>
+<div class="row g-4">
+<div class="col-lg-7">
+  <div class="card card-body mb-3"><h5>Beauty profile</h5>
+    <div class="row small">
+      <div class="col-6"><b>Skin:</b> {{ profile.get_skin_type_display|default:"–" }}{% if profile.skin_concerns %} ({{ profile.skin_concerns|join:", " }}){% endif %}</div>
+      <div class="col-6"><b>Hair:</b> {{ profile.get_hair_type_display|default:"–" }}, {{ profile.get_hair_length_display|default:"–" }}{% if profile.hair_concerns %} ({{ profile.hair_concerns|join:", " }}){% endif %}</div>
+      <div class="col-6"><b>Face shape:</b> {{ profile.get_face_shape_display|default:"–" }}</div>
+      <div class="col-6"><b>Undertone:</b> {{ profile.get_undertone_display|default:"–" }} · <b>Depth:</b> {{ profile.get_skin_depth_display|default:"–" }}</div>
+      <div class="col-6"><b>Makeup:</b> {{ profile.get_makeup_style_display|default:"–" }}, {{ profile.get_makeup_frequency_display|default:"–" }}</div>
+      <div class="col-6"><b>Upkeep time:</b> {{ profile.get_maintenance_display|default:"–" }} · <b>Budget:</b> {% if profile.budget %}{{ CURRENCY }}{{ profile.budget }}{% else %}–{% endif %}</div>
+      <div class="col-12"><b>Desired look:</b> {{ profile.desired_look|default:"–" }}</div>
+      <div class="col-12"><b>Previous treatments:</b> {{ profile.previous_treatments|default:"–" }}</div>
+      <div class="col-12"><b>Allergies:</b> {{ profile.allergies|default:"–" }}</div>
+    </div>
+    {% if profile.photo and profile.photo_consent %}<img src="{{ profile.photo.url }}" class="rounded mt-2" style="max-width:160px" alt="Customer photo (consented)">{% endif %}
+  </div>
+
+  <h5>Review AI recommendations</h5>
+  {% for r in recs %}
+  <div class="card card-body mb-2">
+    <div class="d-flex justify-content-between"><b>{{ r.get_category_display }}: {{ r.title }}</b><span class="badge bg-light text-dark border">{{ r.get_status_display }}</span></div>
+    <form method="post" action="{% url 'rec_review' r.pk %}" class="mt-2">{% csrf_token %}
+      {% include "_form.html" with form=r.review_form %}
+      <button class="btn btn-sm btn-brand">Save review</button>
+    </form>
+  </div>
+  {% empty %}<p class="text-muted">The customer has not generated recommendations yet.</p>{% endfor %}
+</div>
+
+<div class="col-lg-5">
+  <div class="card card-body mb-3"><h5>Transformation plans</h5>
+    {% for plan in plans %}<a href="{% url 'plan_detail' plan.pk %}" class="d-block">{{ plan.created_at|date:"d M Y" }} · {{ plan.get_status_display }} · {{ plan.progress_percent }}% done</a>{% empty %}<span class="text-muted">None yet.</span>{% endfor %}
+  </div>
+  <div class="card card-body mb-3"><h5>Record consultation</h5>
+    <form method="post" action="{% url 'consultation_add' profile.pk %}">{% csrf_token %}{% include "_form.html" with form=consultation_form %}<button class="btn btn-sm btn-brand">Save</button></form>
+    {% for c in consultations %}<hr><small class="text-muted">{{ c.created_at|date:"d M Y" }} · {{ c.professional.display_name|default:"" }}</small><div class="small">{{ c.summary }}</div>{% endfor %}
+  </div>
+  <div class="card card-body mb-3"><h5>Record treatment</h5>
+    <form method="post" action="{% url 'treatment_add' profile.pk %}">{% csrf_token %}{% include "_form.html" with form=treatment_form %}<button class="btn btn-sm btn-brand">Save</button></form>
+    {% for t in treatments %}<hr><div class="small"><b>{{ t.service.name }}</b> · {{ t.performed_on|date:"d M Y" }} · {{ CURRENCY }}{{ t.price }}{% if t.notes %}<br>{{ t.notes }}{% endif %}</div>{% endfor %}
+  </div>
+  <div class="card card-body"><h5>Progress notes</h5>
+    <form method="post" action="{% url 'progress_add' profile.pk %}">{% csrf_token %}{% include "_form.html" with form=progress_form %}<button class="btn btn-sm btn-brand">Add note</button></form>
+    {% for p in progress %}<hr><small class="text-muted">{{ p.created_at|date:"d M Y" }} · {{ p.author.display_name|default:"" }}{% if p.satisfaction %} · {{ p.satisfaction }}/5{% endif %}</small><div class="small">{{ p.note }}</div>{% endfor %}
+  </div>
+</div>
+</div>
+{% endblock %}

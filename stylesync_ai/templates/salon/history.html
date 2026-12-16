@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}My history{% endblock %}
+{% block content %}
+<h2>My visits and progress</h2>
+{% if plan %}<div class="card card-body mb-3"><b>Current plan:</b> <a href="{% url 'plan_detail' plan.pk %}">{{ plan.title }}</a> · {{ plan.get_status_display }}
+  <div class="progress mt-2"><div class="progress-bar bg-success" style="width: {{ plan.progress_percent }}%">{{ plan.progress_percent }}%</div></div></div>{% endif %}
+<div class="row g-4">
+  <div class="col-md-6">
+    <h5>Treatments</h5>
+    <ul class="list-group mb-3">{% for t in treatments %}<li class="list-group-item"><b>{{ t.service.name }}</b> · {{ t.performed_on|date:"d M Y" }} · {{ CURRENCY }}{{ t.price }}{% if t.notes %}<br><small>{{ t.notes }}</small>{% endif %}</li>{% empty %}<li class="list-group-item text-muted">No treatments recorded yet.</li>{% endfor %}</ul>
+    <h5>Consultations</h5>
+    <ul class="list-group">{% for c in consultations %}<li class="list-group-item"><small class="text-muted">{{ c.created_at|date:"d M Y" }}{% if c.follow_up_date %} · follow-up {{ c.follow_up_date|date:"d M" }}{% endif %}</small><br>{{ c.summary }}</li>{% empty %}<li class="list-group-item text-muted">No consultations yet.</li>{% endfor %}</ul>
+  </div>
+  <div class="col-md-6">
+    <h5>My progress and feedback</h5>
+    <form method="post" action="{% url 'progress_add' profile.pk %}" class="card card-body mb-3">{% csrf_token %}{% include "_form.html" with form=progress_form %}<button class="btn btn-brand btn-sm">Add feedback</button></form>
+    <ul class="list-group">{% for p in progress %}<li class="list-group-item"><small class="text-muted">{{ p.created_at|date:"d M Y" }} · {{ p.author.display_name|default:"" }}{% if p.satisfaction %} · {{ p.satisfaction }}/5{% endif %}</small><br>{{ p.note }}</li>{% empty %}<li class="list-group-item text-muted">Nothing yet.</li>{% endfor %}</ul>
+  </div>
+</div>
+{% endblock %}

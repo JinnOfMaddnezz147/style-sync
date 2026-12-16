@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Salon dashboard{% endblock %}
+{% block content %}
+<h2>Salon dashboard</h2>
+<div class="row g-3 mb-4">
+  <div class="col-md-4"><div class="card card-body text-center"><div class="fs-2 fw-bold">{{ pending_plans|length }}</div>Plans awaiting review</div></div>
+  <div class="col-md-4"><div class="card card-body text-center"><div class="fs-2 fw-bold">{{ unreviewed }}</div>AI suggestions not yet reviewed</div></div>
+  <div class="col-md-4"><div class="card card-body text-center"><div class="fs-2 fw-bold">{{ customer_count }}</div>Customers</div></div>
+</div>
+<h5>Plans to review</h5>
+<div class="list-group mb-4">
+{% for plan in pending_plans %}
+  <a class="list-group-item list-group-item-action" href="{% url 'plan_detail' plan.pk %}"><b>{{ plan.profile.user.display_name }}</b> · {{ CURRENCY }}{{ plan.total_cost }} <small class="text-muted">· {{ plan.created_at|date:"d M" }}</small></a>
+{% empty %}<div class="list-group-item text-muted">Nothing waiting. 🎉</div>{% endfor %}
+</div>
+<h5>Recent consultations</h5>
+<ul class="list-group">
+{% for c in recent %}<li class="list-group-item"><a href="{% url 'customer_detail' c.profile_id %}">{{ c.profile.user.display_name }}</a> · {{ c.created_at|date:"d M" }}<br><small>{{ c.summary|truncatechars:120 }}</small></li>
+{% empty %}<li class="list-group-item text-muted">No consultations recorded yet.</li>{% endfor %}
+</ul>
+{% endblock %}
