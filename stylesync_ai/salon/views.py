@@ -45,6 +45,7 @@ def customer_detail(request, pk):
     return render(request, "salon/customer_detail.html", {
         "profile": profile, "recs": recs,
         "plans": profile.plans.all(),
+        "previews": profile.previews.all()[:6] if profile.photo_consent else [],
         "consultations": profile.consultations.select_related("professional"),
         "treatments": profile.treatments.select_related("service"),
         "progress": profile.progress.select_related("author"),
@@ -150,17 +151,23 @@ def history(request):
 
 @role_required(ADMIN)
 def reports(request):
-    services = Service.objects.annotate(times=Count("treatments"), income=Sum("treatments__price")).order_by("-times")[:8]
+    from .views_admin import _treatments, category_breakdown
+
+    treatments, start, end = _treatments(request)
+    services = Service.objects.filter(treatments__in=treatments).annotate(times=Count("treatments"), income=Sum("treatments__price")).order_by("-times")[:8]
     plans = {row["status"]: row["n"] for row in TransformationPlan.objects.values("status").annotate(n=Count("id"))}
     recs = {row["status"]: row["n"] for row in Recommendation.objects.values("status").annotate(n=Count("id"))}
     return render(request, "salon/reports.html", {
         "customers": User.objects.filter(role="customer").count(),
         "profiles": BeautyProfile.objects.count(),
         "consultations": Consultation.objects.count(),
-        "treatments": Treatment.objects.count(),
-        "revenue": Treatment.objects.aggregate(t=Sum("price"))["t"] or 0,
+        "treatments": treatments.count(),
+        "revenue": treatments.aggregate(t=Sum("price"))["t"] or 0,
         "services": services, "plans": plans, "recs": recs,
         "avg_satisfaction": ProgressEntry.objects.exclude(satisfaction=None).aggregate(a=Avg("satisfaction"), n=Count("id")),
+        "categories": category_breakdown(treatments),
+        "start": start, "end": end,
+        "query": "?" + "&".join(f"{k}={v}" for k, v in (("start", start), ("end", end)) if v),
     })
 
 

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Staff{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3"><h2 class="mb-0">Staff accounts</h2><a class="btn btn-brand" href="{% url 'staff_new' %}">+ New staff account</a></div>
+<table class="table bg-white"><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>E-mail</th><th>Status</th><th></th></tr></thead><tbody>
+{% for m in staff %}<tr class="{% if not m.is_active %}text-muted{% endif %}"><td>{{ m.display_name }}</td><td>{{ m.username }}</td><td>{{ m.get_role_display }}</td><td>{{ m.email }}</td>
+<td>{% if m.is_active %}<span class="badge bg-success">Active</span>{% else %}<span class="badge bg-secondary">Inactive</span>{% endif %}</td>
+<td><a class="btn btn-sm btn-outline-secondary" href="{% url 'staff_edit' m.pk %}">Edit</a></td></tr>{% endfor %}
+</tbody></table>
+{% endblock %}

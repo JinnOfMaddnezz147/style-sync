@@ -60,6 +60,8 @@ class BeautyProfile(models.Model):
     skin_depth = models.CharField(max_length=20, choices=SKIN_DEPTHS, blank=True)
     undertone = models.CharField(max_length=20, choices=UNDERTONES, blank=True)
     analysis_note = models.CharField(max_length=300, blank=True)
+    skin_traits = models.JSONField(default=dict, blank=True)  # photo estimate: redness, shine, texture
+    hair_traits = models.JSONField(default=dict, blank=True)  # photo estimate: tone, frizz
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -93,6 +95,8 @@ class Recommendation(models.Model):
     keywords = models.JSONField(default=list, blank=True)
     extra = models.JSONField(default=dict, blank=True)  # e.g. colour palette swatches
     status = models.CharField(max_length=10, choices=STATUS, default="ai")
+    generated_for = models.JSONField(default=dict, blank=True)  # core traits when generated
+    is_outdated = models.BooleanField(default=False)  # profile traits changed since this was reviewed
     pro_note = models.TextField("Expert note", blank=True)
     reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     reviewed_at = models.DateTimeField(null=True, blank=True)

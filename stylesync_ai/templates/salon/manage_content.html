@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}System content{% endblock %}
+{% block content %}
+<h2>System content</h2>
+<p class="text-muted">Edit the wording shown across the site. Use <b>Reset</b> to return to the default text.</p>
+{% for key, title, form in items %}
+<div class="card card-body mb-3"><h5>{{ title }}</h5>
+  <form method="post">{% csrf_token %}{{ form.key }}{{ form.body }}
+    <div class="mt-2"><button class="btn btn-sm btn-brand">Save</button> <button name="reset" value="1" class="btn btn-sm btn-outline-secondary">Reset to default</button></div></form>
+</div>
+{% endfor %}
+{% endblock %}

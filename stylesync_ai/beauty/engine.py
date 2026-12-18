@@ -5,7 +5,11 @@ No API key or training needed: every suggestion comes from readable lookup table
 so a student can explain, test and extend it easily. To add an LLM later, call it
 inside `explain_plan()` at the bottom and keep everything else unchanged.
 """
+import re
+
 from django.conf import settings
+
+from . import llm, ml
 
 EFFORT_RANK = {"low": 1, "medium": 2, "high": 3}
 CATEGORY_ORDER = ["skin", "hair", "hairstyle", "makeup", "colour", "fashion"]
@@ -47,9 +51,9 @@ def skin_recommendations(p):
         if concern in SKIN_CONCERNS:
             recs.append(_rec("skin", *SKIN_CONCERNS[concern]))
     if p.sun_exposure == "high":
-        recs.append(_rec("skin", "Strong sun-protection habit", "SPF 50 every morning, reapplied every 2-3 hours outdoors, plus a hat or umbrella. This protects every other skin result.", 600, "low", [], 1))
+        recs.append(_rec("skin", "Strong sun-protection habit", "SPF 50 every morning, reapplied every 2-3 hours outdoors, plus a hat or umbrella. This protects every other skin result.", 600, "low", [], 1, {"safe": True}))
     if p.skin_type == "sensitive" or p.allergies:
-        recs.append(_rec("skin", "Patch-test before new products", "Test any new product or salon treatment on a small area first and tell your stylist about your allergies before every visit.", 0, "low", [], 1))
+        recs.append(_rec("skin", "Patch-test before new products", "Test any new product or salon treatment on a small area first and tell your stylist about your allergies before every visit.", 0, "low", [], 1, {"safe": True}))
     return recs
 
 
@@ -171,7 +175,8 @@ def makeup_recommendations(p):
     if p.makeup_frequency == "never":
         recs.append(_rec("makeup", "Makeup starter kit (optional)", "Start with SPF tinted moisturiser, a brow gel and a tinted lip balm. Add one product at a time.", 800, "low", ["makeup lesson"], 5))
     else:
-        title, details, cost, effort = MAKEUP_LOOKS.get(p.makeup_style or "natural")
+        style = p.makeup_style or ("bold" if "bold" in goals_from_text(p.desired_look) else "natural")
+        title, details, cost, effort = MAKEUP_LOOKS.get(style)
         if p.makeup_frequency == "daily" and effort == "high":
             details += " For daily wear keep the base lightweight and save the full look for occasions."
         recs.append(_rec("makeup", title, details, cost, effort, ["makeup"], 3))
@@ -185,69 +190,317 @@ def makeup_recommendations(p):
 
 
 # ---------------------------------------------------------------- fashion (module 6)
+# (title, outfit formula)
 OCCASION_STYLE = {
-    "everyday": ("Everyday capsule wardrobe", "Pick 4 tops and 2 bottoms from your palette that all mix and match. Add one statement piece."),
-    "office": ("Professional capsule", "Tailored trousers or skirt, two blazers in neutral palette shades and plain tops. Use palette colours near the face."),
-    "party": ("Evening looks", "One statement outfit in your strongest palette colour. Keep accessories simple to let it stand out."),
-    "bridal": ("Bridal and event styling", "Choose outfit and jewellery shades from your palette. Do a trial look with hair and makeup together a few weeks before."),
+    "everyday": ("Everyday capsule wardrobe", "Pick 4 tops and 2 bottoms from your palette that all mix and match. Add one statement piece and one layer (jacket or shrug)."),
+    "office": ("Professional capsule", "Tailored trousers or a skirt, two blazers in neutral palette shades and plain tops. Wear your best palette colour closest to the face. Add one polished bag and shoes."),
+    "party": ("Evening looks", "One statement outfit in your strongest palette colour. Keep accessories simple so the outfit stands out, and choose fabrics with some sheen."),
+    "bridal": ("Bridal and event styling", "Choose outfit and jewellery shades from your palette. Do a full trial (outfit, hair and makeup together) 4-6 weeks before, and plan a second outfit for the reception."),
+    "casual": ("Relaxed weekend looks", "Soft knits, denim and easy dresses in palette colours. Keep one structured piece (jacket or good sneakers) so it looks put together."),
 }
+# face shape -> (earrings, necklines)
+FACE_ACCESSORIES = {
+    "oval": ("most earring shapes work; try studs, hoops or drops", "most necklines work"),
+    "round": ("long drops, angular or geometric earrings that add length", "V-necks, open collars and long pendants"),
+    "square": ("round hoops, soft drops and curved shapes that soften the jaw", "scoop, cowl and sweetheart necklines"),
+    "heart": ("teardrop or chandelier earrings that widen toward the jaw", "scoop, sweetheart and boat necklines"),
+    "oblong": ("wide studs, hoops and button earrings that add width", "boat, crew and high necklines; avoid very deep V-necks"),
+}
+# budget tiers: (upper limit, name, advice, estimated spend)
+BUDGET_TIERS = [
+    (5000, "Essentials", "Start with 3-4 versatile pieces; use sale and thrift shopping and re-style what you own.", 2000),
+    (10000, "Core wardrobe", "Buy 5-6 mix-and-match pieces plus one good accessory. Spend more on items you wear most.", 4000),
+    (20000, "Build-up", "Invest in a few quality staples (blazer, shoes, bag) and fill gaps with affordable pieces.", 7000),
+    (None, "Investment", "Invest in tailored, higher-quality staples and one statement outfit; add seasonal pieces slowly.", 12000),
+]
+
+
+def _tier(budget):
+    for limit, name, advice, cost in BUDGET_TIERS:
+        if limit is None or (budget or 0) < limit:
+            return name, advice, cost
+    return BUDGET_TIERS[-1][1:]
 
 
 def fashion_recommendations(p):
     pal = PALETTES[p.undertone or "neutral"]
-    title, details = OCCASION_STYLE.get(p.occasion_focus or "everyday")
+    goals = goals_from_text(p.desired_look)
+    occasion = p.occasion_focus or ("bridal" if "bridal" in goals else "office" if "professional" in goals else "everyday")
+    title, details = OCCASION_STYLE.get(occasion, OCCASION_STYLE["everyday"])
     names = ", ".join(n for n, _ in pal["colours"][:4])
-    budget = p.budget or 0
-    tier = "Start with 3-4 versatile pieces and thrift or sale shopping." if budget and budget < 8000 else "Invest in a few good-quality staples and build up over time."
-    recs = [_rec("fashion", title, f"{details} Core colours: {names}. {tier}", 2500 if budget < 8000 else 5000, "low", ["styling", "personal styling"], 5)]
-    recs.append(_rec("fashion", "Accessories", f"Choose {pal['metal']} jewellery. A scarf or earrings in a palette colour lifts a simple outfit.", 800, "low", [], 6))
+    tier_name, tier_advice, tier_cost = _tier(p.budget)
+    recs = [_rec("fashion", title, f"{details} Core colours: {names}. {tier_name} budget tier: {tier_advice}", tier_cost, "low", ["styling", "personal styling"], 5)]
+    ear, neck = FACE_ACCESSORIES.get(p.face_shape, (None, None))
+    if ear:
+        shape_text = f"For a {p.face_shape} face: earrings: {ear}. Necklines: {neck}."
+    else:
+        shape_text = "Add your face shape to get earring and neckline advice tailored to you."
+    recs.append(_rec("fashion", "Accessories, earrings and necklines", f"Choose {pal['metal']} jewellery. {shape_text} A scarf or earrings in a palette colour lifts a simple outfit.", 800, "low", [], 6))
     return recs
+
+
+# ---------------------------------------------------------------- photo observations (modules 3 and 4)
+def photo_trait_recommendations(p):
+    """Turn photo-based estimates (redness, shine, texture, hair tone, frizz) into gentle observations."""
+    recs = []
+    sk = p.skin_traits or {}
+    notes = []
+    if sk.get("redness") == "high":
+        notes.append("visible redness (choose calming, fragrance-free products)")
+    if sk.get("shine") == "high":
+        notes.append("shine in the T-zone (an oil-balancing step may help)")
+    if sk.get("texture") == "uneven":
+        notes.append("uneven texture or blemish marks (gentle exfoliation and consistent SPF can help)")
+    if notes:
+        recs.append(_rec("skin", "Photo-based skin observations", "Your photo suggests " + "; ".join(notes) + ". These are rough estimates from one photo and are affected by lighting, makeup and camera, so a stylist will confirm in person.", 0, "low", [], 4, {"safe": True}))
+    hr = p.hair_traits or {}
+    notes = []
+    if hr.get("tone"):
+        notes.append(f"your current hair looks {hr['tone']}")
+    if hr.get("frizz") == "high":
+        notes.append("the hair edge looks textured or frizzy (a smoothing or hydrating routine may help)")
+    if notes:
+        recs.append(_rec("hair", "Photo-based hair observations", "From your photo: " + "; ".join(notes) + ". This is an estimate and a stylist will confirm.", 0, "low", [], 4, {"safe": True}))
+    return recs
+
+
+# ---------------------------------------------------------------- previous treatments, allergies, goals
+RECENT = re.compile(
+    r"\b(recent(?:ly)?|last (?:week|month|few weeks)|this (?:week|month)|yesterday|days? ago|weeks? ago|"
+    r"(?:1|2|3|4|5|6|one|two|three|four|five|six) months? ago|currently|just (?:had|did|got))\b", re.I)
+TREATMENT_PATTERNS = {
+    "bleach": r"bleach|lighten(?:ed|ing)|highlights?|balayage|ombre",
+    "colour": r"hair colou?r|\bdye[ds]?\b|colou?red my hair|\btint(?:ed)?\b|henna",
+    "smoothing": r"keratin|smoothing|rebonding|straighten(?:ing|ed)|relax(?:er|ed)",
+    "peel": r"\bpeel|microneedling|dermaroller|dermapen|dermabrasion",
+    "retinoid": r"retinol|retinoid|tretinoin|isotretinoin|accutane|adapalene",
+    "laser": r"\blaser|\bipl\b",
+    "waxing": r"wax(?:ing|ed)|threading|dermaplaning",
+    "filler": r"filler|botox|injectable|thread lift",
+}
+HAIR_RISKY_KEYWORDS = {"hair colour", "colouring", "smoothing", "keratin"}
+SKIN_ACTIVE_FLAGS = {"peel", "retinoid", "laser"}
+
+
+def parse_treatments(text):
+    """Return (set of treatment flags, whether the text sounds recent)."""
+    text = text or ""
+    flags = {name for name, pattern in TREATMENT_PATTERNS.items() if re.search(pattern, text, re.I)}
+    return flags, bool(RECENT.search(text))
+
+
+def _note(category, title, details, priority=1):
+    return _rec(category, title, details, 0, "low", [], priority, {"warning": True, "safe": True})
+
+
+def apply_history(profile, recs):
+    """Use previous_treatments: add safety notes and, if the treatment sounds recent, remove conflicting advice."""
+    flags, recent = parse_treatments(profile.previous_treatments)
+    if not flags:
+        return recs
+    out = list(recs)
+    hair_chem = flags & {"bleach", "colour", "smoothing"}
+    if hair_chem:
+        out.append(_note("hair", "Recovery first: chemically treated hair", "Because you have had hair colour, bleach or smoothing, start with moisture and bond-repair care, use heat protectant and avoid further chemical services until the hair feels strong. Tell your stylist what was done and when."))
+        if not any(r["title"] == "Damage repair" for r in out):
+            out.append(_rec("hair", *HAIR_CONCERNS["damage"][:5], 1))
+    if recent and hair_chem:
+        out = [r for r in out if not (r["category"] in ("hair", "colour") and (set(r["keywords"]) & HAIR_RISKY_KEYWORDS))]
+        out = [r for r in out if r["title"] != "Hair colour shades that suit you"]
+        out.append(_note("colour", "Wait before new hair colour or smoothing", "Your recent chemical hair treatment means colour and smoothing are held back for now. Most stylists advise waiting several weeks and doing a strand test first."))
+    if "smoothing" in flags and recent:
+        out.append(_note("hair", "Aftercare for smoothing or keratin", "Use sulphate-free shampoo and follow your stylist's aftercare timeline. Avoid colouring for a few weeks."))
+    skin_active = flags & SKIN_ACTIVE_FLAGS
+    if skin_active:
+        if recent:
+            out = [r for r in out if r["category"] != "skin" or r["extra"].get("safe")]
+            out.append(_note("skin", "Gentle recovery care", "Because of your recent peel, laser or retinoid, pause exfoliating acids, retinol and scrubs. Use a gentle cleanser, a plain moisturiser and daily SPF, and follow the aftercare from whoever treated you. Ask your professional before adding actives."))
+        else:
+            out.append(_note("skin", "Tell us about past peels, lasers or retinoids", "Past peels, lasers or retinoids can make skin more reactive. Mention them before any facial and introduce exfoliating acids slowly."))
+    if "waxing" in flags:
+        out.append(_note("skin", "After waxing or threading", "Avoid scrubs, acids and heat on waxed areas for about 48 hours."))
+    if "filler" in flags:
+        out.append(_note("skin", "After fillers or injectables", "Tell your professional before facials or massage, and follow your clinician's advice about heat and pressure on the area."))
+    return out
+
+
+ALLERGY_PATTERNS = {
+    # name: (regex on the customer's allergy text, words to look for in suggestions, remove rule?)
+    "salicylic acid": (r"salicyl|\bbha\b|aspirin", ["salicylic", "bha"]),
+    "retinol": (r"retin|vitamin a", ["retinol", "retinoid"]),
+    "fragrance": (r"fragrance|perfume|parfum|scent", ["fragrance"]),
+    "hair dye": (r"hair dye|\bdye\b|\bppd\b|paraphenylene|hair colou?r|ammonia|henna", ["hair colour", "colouring", "colour shades"]),
+    "AHA acids": (r"glycolic|lactic|\baha\b", ["glycolic", "lactic", "aha"]),
+    "vitamin C": (r"vitamin c|ascorbic", ["vitamin c"]),
+    "niacinamide": (r"niacinamide|vitamin b3", ["niacinamide"]),
+    "keratin or formaldehyde": (r"keratin|formaldehyde|formalin", ["keratin", "smoothing"]),
+    "nickel or metals": (r"nickel|metal", ["jewellery"]),
+}
+REMOVE_FOR_ALLERGY = {"hair dye", "keratin or formaldehyde"}
+
+
+def allergy_flags(text):
+    return [name for name, (pattern, _) in ALLERGY_PATTERNS.items() if re.search(pattern, text or "", re.I)]
+
+
+def apply_allergies(profile, recs):
+    """Check the customer's allergies against each suggestion instead of one generic card."""
+    flags = allergy_flags(profile.allergies)
+    if not flags:
+        return recs
+    out, removed = [], []
+    for r in recs:
+        blob = " ".join([r["title"], r["details"], " ".join(r["keywords"])]).lower()
+        hits = [f for f in flags if re.search(r"\b(?:" + "|".join(re.escape(w) for w in ALLERGY_PATTERNS[f][1]) + r")", blob)]
+        if not hits:
+            out.append(r)
+            continue
+        if set(hits) & REMOVE_FOR_ALLERGY and not r["extra"].get("safe"):
+            removed.append(r["title"])
+            continue
+        r = dict(r)
+        r["details"] += f" Allergy alert: this mentions {', '.join(hits)}, which you listed. Skip it or ask your stylist for a substitute."
+        r["extra"] = {**r["extra"], "warning": True}
+        out.append(r)
+    out = [r for r in out if r["title"] != "Patch-test before new products"]
+    detail = f"You listed allergies that match: {', '.join(flags)}. Tell your stylist before every visit and patch-test anything new."
+    if removed:
+        detail += f" Left out because of your allergy: {', '.join(removed)}."
+    out.append(_note("skin", "Your allergy safety checks", detail))
+    return out
+
+
+GOAL_PATTERNS = {
+    "bridal": r"bridal|bride|wedding|engagement|reception",
+    "glow": r"\bglow|radiant|luminous|clear skin|bright(?:er)? skin",
+    "low_upkeep": r"low[- ]?(?:upkeep|maintenance)|easy|quick|minimal|wash[- ]and[- ]go|effortless|no[- ]fuss",
+    "volume": r"volum|thick(?:er)?|fuller|body",
+    "bold": r"\bbold|statement|dramatic|edgy|glam",
+    "natural": r"natural|no[- ]makeup|fresh|subtle",
+    "professional": r"professional|office|corporate|polished|interview",
+    "anti_ageing": r"younger|anti[- ]?age|firm|wrinkle|youthful",
+}
+
+
+def goals_from_text(text):
+    return {name for name, pattern in GOAL_PATTERNS.items() if re.search(pattern, text or "", re.I)}
+
+
+def apply_goals(profile, recs):
+    """Use desired_look keywords to add suggestions and move the matching ones up the priority list."""
+    goals = goals_from_text(profile.desired_look)
+    if not goals:
+        return recs
+    out = [dict(r) for r in recs]
+    titles = {r["title"] for r in out}
+
+    def boost(categories):
+        for r in out:
+            if r["category"] in categories and not r["extra"].get("safe"):
+                r["priority"] = max(1, r["priority"] - 1)
+
+    def add(rec):
+        if rec["title"] not in titles:
+            out.append(rec)
+            titles.add(rec["title"])
+
+    if "bridal" in goals:
+        boost({"skin", "hairstyle", "makeup", "hair"})
+        add(_rec("makeup", "Bridal trial and timeline", "Start skin prep about 3 months before. Do a hair and makeup trial 4-6 weeks ahead, use only products you have already tested on your skin, and keep a touch-up kit for the day.", 1500, "low", ["makeup", "bridal"], 2))
+    if "glow" in goals:
+        boost({"skin"})
+        add(_rec("skin", *SKIN_CONCERNS["dullness"]))
+    if "anti_ageing" in goals:
+        add(_rec("skin", *SKIN_CONCERNS["ageing"]))
+    if "volume" in goals:
+        boost({"hair", "hairstyle"})
+        add(_rec("hair", *HAIR_CONCERNS["thinning"]))
+    if "bold" in goals:
+        boost({"makeup", "colour"})
+    if "professional" in goals:
+        boost({"fashion", "hairstyle"})
+    return out
+
+
+def effective_maintenance(profile):
+    """Declared upkeep time, but 'low upkeep' in the desired look wins."""
+    if "low_upkeep" in goals_from_text(profile.desired_look):
+        return "low"
+    return profile.maintenance or "medium"
 
 
 # ---------------------------------------------------------------- orchestration
-def generate_recommendations(profile):
+def core_traits(profile):
+    """Traits that, when changed, make earlier reviewed recommendations out of date."""
+    return {"skin_type": profile.skin_type, "hair_type": profile.hair_type, "face_shape": profile.face_shape, "undertone": profile.undertone}
+
+
+def generate_recommendations(profile, skip_categories=()):
     """Return a list of recommendation dicts for a profile."""
     recs = []
     for fn in (skin_recommendations, hair_recommendations, hairstyle_recommendations,
-               colour_recommendations, makeup_recommendations, fashion_recommendations):
+               colour_recommendations, makeup_recommendations, fashion_recommendations, photo_trait_recommendations):
         recs.extend(fn(profile))
-    return recs
-
-
-def match_service(rec, services):
-    """Cheapest active salon service whose keywords or name match the recommendation."""
-    wanted = [k.lower() for k in (rec.keywords or [])]
-    found = []
-    for s in services:
-        if not s.is_active:
+    recs = apply_goals(profile, recs)
+    recs = apply_history(profile, recs)
+    recs = apply_allergies(profile, recs)
+    seen, unique = set(), []
+    for r in recs:
+        if r["category"] in skip_categories or r["title"] in seen:
             continue
+        seen.add(r["title"])
+        unique.append(r)
+    return unique
+
+
+def match_service(rec, services, ranker=None):
+    """
+    Pick the best salon service for a recommendation.
+    Candidates are services with a matching keyword; if none, same-category services that the
+    TF-IDF similarity (beauty/ml.py) scores as a clear match. Advice with no keywords is product-only.
+    """
+    if not rec.keywords:
+        return None
+    active = [s for s in services if s.is_active]
+    if not active:
+        return None
+    wanted = [k.lower() for k in rec.keywords]
+    hits = []
+    for s in active:
         s_keys = [k.strip().lower() for k in s.keywords.split(",") if k.strip()]
-        name = s.name.lower()
-        if any(w in s_keys or w in name for w in wanted):
-            found.append(s)
-    return min(found, key=lambda s: s.price) if found else None
+        if any(w in s_keys or w in s.name.lower() for w in wanted):
+            hits.append(s)
+    ranker = ranker or ml.ServiceRanker(active)
+    query = f"{rec.title} {rec.details} {' '.join(rec.keywords)}"
+    scores = {s.pk: score for s, score in ranker.rank(query)}
+    pool = hits or [s for s in active if s.category == rec.category and scores.get(s.pk, 0) >= 0.2]
+    if not pool:
+        return None
+    return max(pool, key=lambda s: (scores.get(s.pk, 0), -s.price))
 
 
-def build_plan(profile, recs, services):
+def build_plan(profile, recs, services, skip_categories=()):
     """
     Combine all categories into one plan.
     1. drop AI suggestions that need more upkeep than the customer wants
     2. match each suggestion to a real salon service (use its price)
-    3. spend the budget in priority order; the rest become "later" steps
+    3. spend the budget in priority order; the rest become "later" steps (a budget of 0 funds only free items)
     4. group steps into 3 phases (foundation, look, finishing)
     """
-    maint = EFFORT_RANK.get(profile.maintenance or "medium", 2)
+    maint = EFFORT_RANK.get(effective_maintenance(profile), 2)
+    active_services = [s for s in services if s.is_active]
+    ranker = ml.ServiceRanker(active_services)
     items = []
     for r in recs:
-        if r.status == "rejected":
+        if r.status == "rejected" or getattr(r, "is_outdated", False) or r.category in skip_categories:
             continue
-        if r.status == "ai" and EFFORT_RANK.get(r.effort, 1) > maint:
+        if r.status == "ai" and EFFORT_RANK.get(r.effort, 1) > maint and not r.extra.get("safe"):
             continue
-        svc = match_service(r, services)
+        svc = match_service(r, active_services, ranker)
         items.append((r, svc, svc.price if svc else r.est_cost))
-    items.sort(key=lambda t: (t[0].priority, CATEGORY_ORDER.index(t[0].category), t[0].id))
+    items.sort(key=lambda t: (t[0].priority, CATEGORY_ORDER.index(t[0].category), t[0].id or 0))
 
-    remaining = profile.budget if profile.budget else None
+    remaining = profile.budget  # None = no limit; 0 = nothing paid fits
     steps, total = [], 0
     for r, svc, cost in items:
         affordable = remaining is None or cost <= remaining
@@ -264,14 +517,15 @@ def build_plan(profile, recs, services):
     for i, s in enumerate(steps, 1):
         s["order"] = i
 
-    plan = {"steps": steps, "total_cost": total, "budget": profile.budget or 0}
+    plan = {"steps": steps, "total_cost": total, "budget": profile.budget if profile.budget is not None else 0,
+            "has_budget": profile.budget is not None}
     plan["title"] = f"Transformation plan for {profile.user.display_name}"
     plan["summary"] = explain_plan(profile, plan)
     return plan
 
 
-def explain_plan(profile, plan):
-    """Template-based explanation. Swap in an LLM call here if you want richer text."""
+def template_explanation(profile, plan):
+    """Built-in explanation used when no LLM is configured or the LLM call fails."""
     cur = settings.CURRENCY_SYMBOL
     active = [s for s in plan["steps"] if not s["deferred"]]
     later = [s for s in plan["steps"] if s["deferred"]]
@@ -280,13 +534,19 @@ def explain_plan(profile, plan):
     if profile.desired_look:
         parts.append(f"Goal: {profile.desired_look.strip()}")
     parts.append(f"This plan has {len(active)} steps across {cats}, ordered so skin and hair health come first, then your cut and makeup, then colour and styling.")
-    if plan["budget"]:
+    if plan["has_budget"]:
         parts.append(f"Estimated cost: {cur}{plan['total_cost']:,} of your {cur}{plan['budget']:,} budget.")
     else:
         parts.append(f"Estimated cost: {cur}{plan['total_cost']:,}.")
     if later:
         parts.append(f"{len(later)} more suggestions are parked under 'Later' because they go beyond the budget.")
-    if profile.maintenance in ("low", "medium"):
-        parts.append(f"Suggestions needing high upkeep were left out because you chose {profile.maintenance} maintenance.")
-    parts.append("A salon professional will review this plan before you start.")
+    effective = effective_maintenance(profile)
+    if effective in ("low", "medium") and (profile.maintenance in ("low", "medium") or effective == "low"):
+        parts.append(f"Suggestions needing high upkeep were left out because you want {effective} maintenance.")
     return " ".join(parts)
+
+
+def explain_plan(profile, plan):
+    """LLM explanation when ANTHROPIC_API_KEY is set; otherwise (or on any failure) the template."""
+    text = llm.explain_with_llm(profile, plan) or template_explanation(profile, plan)
+    return text + " A salon professional will review this plan before you start."

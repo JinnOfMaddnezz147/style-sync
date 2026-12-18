@@ -1,9 +1,28 @@
 {% extends "base.html" %}
 {% block title %}Log in{% endblock %}
 {% block content %}
-<div class="row justify-content-center"><div class="col-md-5"><div class="card"><div class="card-body">
-  <h3 class="mb-3">Log in</h3>
-  <form method="post">{% csrf_token %}{% include "_form.html" with form=form %}<button class="btn btn-brand w-100">Log in</button></form>
-  <p class="small mt-3 mb-0">New here? <a href="{% url 'register' %}">Create an account</a></p>
-</div></div></div></div>
+<section class="auth-layout">
+  <div class="auth-welcome">
+    <span class="auth-flower" aria-hidden="true">&hearts;</span>
+    <p class="eyebrow mb-2">Welcome to StyleSync</p>
+    <h1>Your beauty routine, all in one place.</h1>
+    <p class="auth-copy">Sign in to explore your recommendations, revisit your plan, and keep your self-care journey moving.</p>
+    <div class="auth-note"><span aria-hidden="true">&#10022;</span> Thoughtful suggestions, tailored to you.</div>
+  </div>
+  <div class="auth-form-panel">
+    <div class="auth-heading">
+      <span class="eyebrow">Your account</span>
+      <h2>Welcome back</h2>
+      <p class="text-muted">Enter your details to continue.</p>
+    </div>
+    <form method="post" class="auth-form">
+      {% csrf_token %}
+      {% include "_form.html" with form=form %}
+      <button class="btn btn-brand btn-lg w-100" type="submit">Log in</button>
+    </form>
+    <div class="auth-links">
+      <a href="{% url 'password_reset' %}">Forgot your password?</a>
+    </div>
+  </div>
+</section>
 {% endblock %}

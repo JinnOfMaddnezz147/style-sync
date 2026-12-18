@@ -4,8 +4,13 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-insecure-key-change-me")
+from django.core.exceptions import ImproperlyConfigured
+
+_DEV_KEY = "dev-only-insecure-key-change-me"
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", _DEV_KEY)
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
+if not DEBUG and (SECRET_KEY == _DEV_KEY or len(SECRET_KEY) < 32):
+    raise ImproperlyConfigured("Set DJANGO_SECRET_KEY to a long random value (32+ characters) when DJANGO_DEBUG=0.")
 ALLOWED_HOSTS = [h for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver").split(",") if h]
 
 INSTALLED_APPS = [
@@ -83,6 +88,7 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
@@ -92,3 +98,24 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 SALON_NAME = os.environ.get("SALON_NAME", "StyleSync Salon")
 CURRENCY_SYMBOL = os.environ.get("CURRENCY_SYMBOL", "₹")
 MAX_PHOTO_MB = 5
+
+# Password reset e-mails (console by default so it works offline)
+EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "no-reply@stylesync.local")
+
+# Optional LLM (module 8 explanations). Leave the key empty to use the built-in template.
+ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
+LLM_MODEL = os.environ.get("LLM_MODEL", "claude-sonnet-5-5")
+LLM_TIMEOUT = int(os.environ.get("LLM_TIMEOUT", "20"))
+
+# MediaPipe face landmark model (downloaded with: python manage.py download_models)
+MEDIAPIPE_FACE_MODEL = os.environ.get("MEDIAPIPE_FACE_MODEL", str(BASE_DIR / "static" / "models" / "face_landmarker.task"))
+
+# Hardening when DEBUG is off
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_SSL_REDIRECT = os.environ.get("SECURE_SSL_REDIRECT", "1") == "1"
+    SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "3600"))
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    CSRF_TRUSTED_ORIGINS = [o for o in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if o]

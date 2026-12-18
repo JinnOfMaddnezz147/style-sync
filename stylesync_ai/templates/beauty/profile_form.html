@@ -13,6 +13,13 @@
   <h5>Your photo</h5>
   <img src="{{ profile.photo.url }}" class="rounded mb-2" style="max-width:220px" alt="Your photo">
   {% if profile.analysis_note %}<p class="small text-muted">{{ profile.analysis_note }}</p>{% endif %}
+  {% if profile.skin_traits or profile.hair_traits %}
+  <ul class="small mb-2">
+    {% if profile.skin_traits %}<li>Skin (photo estimate): redness <b>{{ profile.skin_traits.redness }}</b>, shine <b>{{ profile.skin_traits.shine }}</b>, texture <b>{{ profile.skin_traits.texture }}</b></li>{% endif %}
+    {% if profile.hair_traits %}<li>Hair (photo estimate): <b>{{ profile.hair_traits.tone }}</b>, frizz <b>{{ profile.hair_traits.frizz }}</b></li>{% endif %}
+  </ul>
+  <p class="small text-muted">Estimates only. Lighting, makeup and camera quality change them.</p>
+  {% endif %}
   <div class="d-flex gap-2">
     <form method="post" action="{% url 'photo_analyse' %}">{% csrf_token %}<button class="btn btn-outline-secondary btn-sm">Re-run photo analysis</button></form>
     <form method="post" action="{% url 'photo_delete' %}" onsubmit="return confirm('Delete your photo and all previews?')">{% csrf_token %}<button class="btn btn-outline-danger btn-sm">Delete photo and previews</button></form>

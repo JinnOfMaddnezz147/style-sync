@@ -10,10 +10,11 @@
   <h4 class="mt-4">{{ label }}</h4>
   <div class="row g-3">
   {% for r in recs %}
-    <div class="col-md-6"><div class="card h-100 {% if r.status == 'rejected' %}opacity-50{% endif %}"><div class="card-body">
+    <div class="col-md-6"><div class="card h-100 {% if r.status == 'rejected' or r.is_outdated %}opacity-50{% endif %} {% if r.extra.warning %}border border-warning{% endif %}"><div class="card-body">
       <div class="d-flex justify-content-between"><h6 class="fw-bold">{{ r.title }}</h6>
+        {% if r.is_outdated %}<span class="badge bg-warning text-dark">Outdated: profile changed</span>{% endif %}
         <span class="badge {% if r.status == 'approved' %}bg-success{% elif r.status == 'modified' %}bg-info{% elif r.status == 'rejected' %}bg-secondary{% else %}bg-light text-dark border{% endif %}">{{ r.get_status_display }}</span></div>
-      <p class="small mb-2">{{ r.details }}</p>
+      <p class="small mb-2">{% if r.extra.warning %}⚠️ {% endif %}{{ r.details }}</p>
       {% if r.extra.palette %}<div class="mb-2">{% for c in r.extra.palette %}<span class="swatch" style="background: {{ c.hex }}" title="{{ c.name }}"></span>{% endfor %}</div>{% endif %}
       {% if r.est_cost %}<span class="small text-muted">Est. {{ CURRENCY }}{{ r.est_cost }}</span>{% endif %}
       {% if r.pro_note %}<div class="alert alert-secondary small mt-2 mb-0"><b>Expert note:</b> {{ r.pro_note }}</div>{% endif %}

@@ -17,13 +17,23 @@
       <div class="col-12"><b>Previous treatments:</b> {{ profile.previous_treatments|default:"–" }}</div>
       <div class="col-12"><b>Allergies:</b> {{ profile.allergies|default:"–" }}</div>
     </div>
+    {% if profile.skin_traits or profile.hair_traits %}<div class="small mt-2"><b>Photo estimates:</b>
+      {% if profile.skin_traits %} redness {{ profile.skin_traits.redness }}, shine {{ profile.skin_traits.shine }}, texture {{ profile.skin_traits.texture }}.{% endif %}
+      {% if profile.hair_traits %} Hair {{ profile.hair_traits.tone }}, frizz {{ profile.hair_traits.frizz }}.{% endif %} <span class="text-muted">Rough estimates, please confirm in person.</span></div>{% endif %}
     {% if profile.photo and profile.photo_consent %}<img src="{{ profile.photo.url }}" class="rounded mt-2" style="max-width:160px" alt="Customer photo (consented)">{% endif %}
   </div>
+  {% if previews %}
+  <div class="card card-body mb-3"><h5>Virtual makeover previews</h5>
+    <p class="small text-muted mb-2">Approximate previews the customer created. Use them as a talking point during the consultation.</p>
+    <div class="row g-2">{% for p in previews %}<div class="col-6 col-md-4"><div class="card h-100"><img src="{{ p.image.url }}" class="card-img-top" alt="Preview"><div class="card-body p-2 small">{{ p.label }}<br><span class="text-muted">{{ p.created_at|date:"d M Y" }}</span></div></div></div>{% endfor %}</div>
+  </div>
+  {% endif %}
 
   <h5>Review AI recommendations</h5>
   {% for r in recs %}
   <div class="card card-body mb-2">
-    <div class="d-flex justify-content-between"><b>{{ r.get_category_display }}: {{ r.title }}</b><span class="badge bg-light text-dark border">{{ r.get_status_display }}</span></div>
+    <div class="d-flex justify-content-between"><b>{{ r.get_category_display }}: {{ r.title }}</b>{% if r.is_outdated %}<span class="badge bg-warning text-dark">Outdated: profile changed</span>{% endif %}<span class="badge bg-light text-dark border">{{ r.get_status_display }}</span></div>
+    {% if r.extra.warning %}<div class="small text-warning-emphasis">⚠️ Safety note</div>{% endif %}
     <form method="post" action="{% url 'rec_review' r.pk %}" class="mt-2">{% csrf_token %}
       {% include "_form.html" with form=r.review_form %}
       <button class="btn btn-sm btn-brand">Save review</button>

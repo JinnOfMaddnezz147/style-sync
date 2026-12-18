@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Consultation, ProgressEntry, Service, Treatment
+from .models import Consultation, ProgressEntry, Service, ServiceCategory, SiteContent, Treatment
 
 
 @admin.register(Service)
@@ -13,3 +13,5 @@ class ServiceAdmin(admin.ModelAdmin):
 admin.site.register(Consultation)
 admin.site.register(Treatment)
 admin.site.register(ProgressEntry)
+admin.site.register(ServiceCategory)
+admin.site.register(SiteContent)

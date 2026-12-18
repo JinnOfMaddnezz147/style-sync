@@ -51,19 +51,31 @@ class MakeoverForm(BootstrapMixin, forms.Form):
     hair = forms.ChoiceField(choices=_choices(makeover.HAIR_SHADES), required=False, label="Hair shade")
     lip = forms.ChoiceField(choices=_choices(makeover.LIP_SHADES), required=False, label="Lip colour")
     blush = forms.ChoiceField(choices=_choices(makeover.BLUSH_SHADES), required=False, label="Blush")
+    eyeshadow = forms.ChoiceField(choices=_choices(makeover.EYESHADOW_SHADES), required=False, label="Eyeshadow (needs MediaPipe)")
+    eyeliner = forms.ChoiceField(choices=_choices(makeover.EYELINER_SHADES), required=False, label="Eyeliner (needs MediaPipe)")
+    hairstyle = forms.ChoiceField(choices=makeover.HAIRSTYLE_CHOICES, required=False, label="Hairstyle (stylised overlay)",
+                                  help_text="Pick a cut to see it on your face. The hair shade above (if chosen) colours it.")
+
+    FIELDS = ("hairstyle", "hair", "lip", "blush", "eyeshadow", "eyeliner")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.order_fields(self.FIELDS)
 
     def clean(self):
         data = super().clean()
-        if not any(data.get(k) for k in ("hair", "lip", "blush")):
+        if not any(data.get(k) for k in self.FIELDS):
             raise forms.ValidationError("Choose at least one change to preview.")
         return data
 
     def label(self):
         names = []
-        for field, shades in (("hair", makeover.HAIR_SHADES), ("lip", makeover.LIP_SHADES), ("blush", makeover.BLUSH_SHADES)):
+        lists = {"hairstyle": makeover.HAIRSTYLE_CHOICES, "hair": makeover.HAIR_SHADES, "lip": makeover.LIP_SHADES, "blush": makeover.BLUSH_SHADES,
+                 "eyeshadow": makeover.EYESHADOW_SHADES, "eyeliner": makeover.EYELINER_SHADES}
+        for field in self.FIELDS:
             value = self.cleaned_data.get(field)
             if value:
-                names.append(f"{field}: {dict(shades)[value]}")
+                names.append(f"{field}: {dict(lists[field])[value]}")
         return ", ".join(names)
 
 
